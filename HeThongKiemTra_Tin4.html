@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; }
+    .card { border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; }
+    label { display: block; margin: 6px 0; }
+    button { background: #1a73e8; color: #fff; border: 0; padding: 10px 18px; border-radius: 6px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h2 id="title">Đang tải đề...</h2>
+  <div class="card row">
+    <input id="studentName" placeholder="Họ và tên học sinh" required />
+    <input id="className" placeholder="Lớp (VD: 4A)" required />
+  </div>
+  <form id="examForm"></form>
+  <div id="result" class="card" style="display:none;"></div>
+
+  <script>
+    let examData = null;
+
+    google.script.run.withSuccessHandler(data => {
+      examData = data;
+      document.getElementById('title').textContent = data.title;
+      const form = document.getElementById('examForm');
+      let html = '';
+
+      data.mcq.forEach(q => {
+        html += `<div class="card"><b>${q.text}</b> (${q.points}đ)`;
+        q.options.forEach((opt, i) => {
+          html += `<label><input type="radio" name="${q.id}" value="${i}"> ${opt}</label>`;
+        });
+        html += `</div>`;
+      });
+
+      html += `<div class="card"><b>${data.fillBlank.text}</b> (${data.fillBlank.points}đ)
+        <input type="text" id="q3" placeholder="Nhập cụm từ" style="width:100%;margin-top:8px;"></div>`;
+
+      html += `<div class="card"><b>${data.matching.text}</b> (${data.matching.points}đ)`;
+      data.matching.pairs.forEach(p => {
+        const opts = data.matching.choices.map(c => `<option value="${c}">${c}</option>`).join('');
+        html += `<div style="margin-top:8px;">${p.left} → <select data-match="${p.left}"><option value="">-- Chọn --</option>${opts}</select></div>`;
+      });
+      html += `</div>`;
+
+      html += `<div class="card">
+        <b>Phần B. Tự luận - Câu 1 (2.0đ):</b> Trình bày các bước tìm kiếm thông tin.
+        <textarea id="essayB1" rows="5" style="width:100%;margin-top:8px;"></textarea>
+      </div>`;
+
+      html += `<div class="card">
+        <b>Phần B. Thực hành - Câu 2 (4.0đ):</b> Tạo thư mục <i>Tên HS - Tên lớp</i> ở ổ D, làm bài trình chiếu 4 trang về cảnh đẹp quê hương, lưu <b>THIHK1</b>.
+        <input id="practiceNote" placeholder="Dán link Drive (nếu có) hoặc ghi chú máy thực hành" style="width:100%;margin-top:8px;">
+      </div>`;
+
+      html += `<button type="submit">Nộp bài kiểm tra</button>`;
+      form.innerHTML = html;
+    }).getExamData();
+
+    document.addEventListener('submit', e => {
+      e.preventDefault();
+      const answers = { q3: document.getElementById('q3').value, q7: {} };
+      examData.mcq.forEach(q => {
+        const checked = document.querySelector(`input[name="${q.id}"]:checked`);
+        answers[q.id] = checked ? checked.value : -1;
+      });
+      document.querySelectorAll('select[data-match]').forEach(sel => {
+        answers.q7[sel.dataset.match] = sel.value;
+      });
+
+      const payload = {
+        studentName: document.getElementById('studentName').value,
+        className: document.getElementById('className').value,
+        answers,
+        essayB1: document.getElementById('essayB1').value,
+        practiceNote: document.getElementById('practiceNote').value
+      };
+
+      google.script.run.withSuccessHandler(res => {
+        const box = document.getElementById('result');
+        box.style.display = 'block';
+        box.innerHTML = `<b>Điểm tự chấm: ${res.autoScore} / ${res.maxAutoScore}</b><p>${res.message}</p>`;
+      }).submitExam(payload);
+    });
+  </script>
+</body>
+</html>
